@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMA Crossover — Backtest Terminal</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0B0E11;
+    --panel:#14171C;
+    --panel-2:#1B1F26;
+    --line:#262B33;
+    --text:#EAECEF;
+    --muted:#7A8390;
+    --green:#2EBD85;
+    --red:#F6465D;
+    --blue:#5B8DEF;
+    --amber:#E8A33D;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    -webkit-font-smoothing:antialiased;
+  }
+  @font-face{
+    font-family:'Space Grotesk';
+    src:local('Space Grotesk');
+  }
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:14px 24px;
+    border-bottom:1px solid var(--line);
+    background:var(--panel);
+  }
+  .brand{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:18px;
+    font-weight:700;
+    letter-spacing:0.02em;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .brand .dot{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--green);
+    box-shadow:0 0 8px var(--green);
+    animation:pulse 2s infinite;
+  }
+  @keyframes pulse{
+    0%,100%{opacity:1;}
+    50%{opacity:0.35;}
+  }
+  .status{
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+  }
+  .status.ok{color:var(--green);}
+  .status.err{color:var(--red);}
+  .layout{
+    display:grid;
+    grid-template-columns:300px 1fr;
+    gap:0;
+    min-height:calc(100vh - 57px);
+  }
+  .config{
+    border-right:1px solid var(--line);
+    background:var(--panel);
+    padding:20px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .field label{
+    display:block;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--muted);
+    margin-bottom:6px;
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .field input, .field select{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:9px 10px;
+    border-radius:4px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+  }
+  .field input:focus, .field select:focus{
+    outline:none;
+    border-color:var(--blue);
+  }
+  .row2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+  }
+  .run-btn{
+    margin-top:8px;
+    background:var(--green);
+    color:#06140F;
+    border:none;
+    padding:12px;
+    border-radius:4px;
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size:14px;
+    cursor:pointer;
+    letter-spacing:0.02em;
+    transition:filter 0.15s;
+  }
+  .run-btn:hover{filter:brightness(1.1);}
+  .run-btn:disabled{
+    background:var(--line);
+    color:var(--muted);
+    cursor:not-allowed;
+  }
+  .hint{
+    font-size:11px;
+    color:var(--muted);
+    line-height:1.5;
+    border-top:1px solid var(--line);
+    padding-top:14px;
+  }
+  .main{
+    padding:24px;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+  }
+  .ticker{
+    display:grid;
+    grid-template-columns:repeat(6, 1fr);
+    gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:6px;
+    overflow:hidden;
+  }
+  .ticker .cell{
+    background:var(--panel);
+    padding:14px 16px;
+  }
+  .ticker .cell .k{
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--muted);
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .ticker .cell .v{
+    font-size:18px;
+    font-weight:600;
+    margin-top:4px;
+  }
+  .v.up{color:var(--green);}
+  .v.down{color:var(--red);}
+  .charts{
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    flex:1;
+  }
+  .chart-card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:16px;
+  }
+  .chart-card h3{
+    margin:0 0 12px 0;
+    font-family:'Space Grotesk', sans-serif;
+    font-size:13px;
+    font-weight:600;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+  }
+  .chart-wrap{
+    position:relative;
+    height:280px;
+  }
+  .empty{
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:var(--muted);
+    font-size:13px;
+    text-align:center;
+    line-height:1.6;
+    border:1px dashed var(--line);
+    border-radius:6px;
+    min-height:380px;
+  }
+  .spinner{
+    width:14px;height:14px;
+    border:2px solid var(--line);
+    border-top-color:var(--green);
+    border-radius:50%;
+    display:inline-block;
+    animation:spin 0.7s linear infinite;
+    vertical-align:middle;
+    margin-right:8px;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span> SMA CROSSOVER // BACKTEST TERMINAL</div>
+  <div class="status" id="status">připraveno</div>
+</div>
+
+<div class="layout">
+
+  <div class="config">
+    <div class="field">
+      <label>Symbol</label>
+      <select id="symbol">
+        <option value="BTCUSDT" selected>BTC/USDT</option>
+        <option value="ETHUSDT">ETH/USDT</option>
+        <option value="SOLUSDT">SOL/USDT</option>
+        <option value="BNBUSDT">BNB/USDT</option>
+        <option value="XRPUSDT">XRP/USDT</option>
+        <option value="DOGEUSDT">DOGE/USDT</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Timeframe</label>
+      <select id="timeframe">
+        <option value="15m">15 min</option>
+        <option value="1h" selected>1 hodina</option>
+        <option value="4h">4 hodiny</option>
+        <option value="1d">1 den</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Počet svíček (max 1000)</label>
+      <input id="limit" type="number" value="500" min="50" max="1000">
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>Rychlý SMA</label>
+        <input id="fast" type="number" value="20" min="2">
+      </div>
+      <div class="field">
+        <label>Pomalý SMA</label>
+        <input id="slow" type="number" value="50" min="3">
+      </div>
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>Poplatek %</label>
+        <input id="fee" type="number" value="0.1" step="0.01" min="0">
+      </div>
+      <div class="field">
+        <label>Kapitál (USDT)</label>
+        <input id="capital" type="number" value="1000" min="1">
+      </div>
+    </div>
+
+    <button class="run-btn" id="runBtn">Spustit backtest</button>
+
+    <div class="hint">
+      Data se stahují přímo z veřejného Binance API rovnou v prohlížeči — nic se neinstaluje, nic se nikam neukládá.
+    </div>
+  </div>
+
+  <div class="main">
+
+    <div class="ticker" id="ticker" style="display:none;">
+      <div class="cell"><div class="k">Konečný kapitál</div><div class="v" id="m_final">—</div></div>
+      <div class="cell"><div class="k">Výnos strategie</div><div class="v" id="m_return">—</div></div>
+      <div class="cell"><div class="k">Buy & hold</div><div class="v" id="m_bh">—</div></div>
+      <div class="cell"><div class="k">Max drawdown</div><div class="v" id="m_dd">—</div></div>
+      <div class="cell"><div class="k">Obchody</div><div class="v" id="m_trades">—</div></div>
+      <div class="cell"><div class="k">Win rate</div><div class="v" id="m_win">—</div></div>
+    </div>
+
+    <div class="charts" id="chartsArea">
+      <div class="empty">
+        Nastav parametry vlevo a klikni na „Spustit backtest“.<br>
+        Uvidíš cenu se SMA signály a equity curve strategie vs. buy & hold.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const statusEl = document.getElementById('status');
+const runBtn = document.getElementById('runBtn');
+const chartsArea = document.getElementById('chartsArea');
+const ticker = document.getElementById('ticker');
+
+let priceChart = null;
+let equityChart = null;
+
+function setStatus(text, cls){
+  statusEl.textContent = text;
+  statusEl.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+function sma(values, period){
+  const out = new Array(values.length).fill(null);
+  let sum = 0;
+  for(let i=0;i<values.length;i++){
+    sum += values[i];
+    if(i >= period) sum -= values[i-period];
+    if(i >= period-1) out[i] = sum/period;
+  }
+  return out;
+}
+
+async function fetchKlines(symbol, interval, limit){
+  // api.binance.com bývá z některých zemí/sítí geo-blokované (HTTP 451).
+  // Zkusíme primární endpoint a při chybě fallback na veřejné zrcadlo
+  // data-api.binance.vision, které má stejné API i CORS nastavení.
+  const endpoints = [
+    `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+    `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+  ];
+
+  let lastError = null;
+  for(const url of endpoints){
+    try{
+      const res = await fetch(url);
+      if(!res.ok){
+        lastError = new Error(`Binance API vrátilo chybu (${res.status}). Zkontroluj symbol/timeframe.`);
+        continue;
+      }
+      const data = await res.json();
+      if(!Array.isArray(data) || data.length === 0){
+        lastError = new Error('Binance vrátilo prázdná data. Zkus jiný symbol nebo timeframe.');
+        continue;
+      }
+      return data.map(c => ({
+        time: new Date(c[0]),
+        close: parseFloat(c[4]),
+      }));
+    }catch(err){
+      lastError = new Error('Nepodařilo se spojit s Binance API (síť/CORS). Zkontroluj připojení k internetu.');
+    }
+  }
+  throw lastError;
+}
+
+function runBacktest(candles, fast, slow, feePct, capital){
+  const closes = candles.map(c => c.close);
+  const smaFast = sma(closes, fast);
+  const smaSlow = sma(closes, slow);
+
+  const signal = closes.map((_, i) => (smaFast[i] != null && smaSlow[i] != null && smaFast[i] > smaSlow[i]) ? 1 : 0);
+  // pozice = signál posunutý o jednu svíčku (vstup na další svíčce)
+  const position = [0, ...signal.slice(0, -1)];
+
+  let equity = capital;
+  let buyHoldEquity = capital;
+  const equityCurve = [];
+  const buyHoldCurve = [];
+  let trades = 0;
+  let winCount = 0;
+  let inPositionCount = 0;
+  let peak = capital;
+  let maxDrawdown = 0;
+
+  for(let i=0;i<closes.length;i++){
+    const ret = i === 0 ? 0 : (closes[i] - closes[i-1]) / closes[i-1];
+    buyHoldEquity *= (1 + ret);
+
+    let strategyRet = position[i] * ret;
+    const prevPos = i === 0 ? 0 : position[i-1];
+    if(position[i] !== prevPos){
+      strategyRet -= (feePct/100);
+      if(position[i] === 1) trades++;
+    }
+    equity *= (1 + strategyRet);
+
+    if(position[i] === 1){
+      inPositionCount++;
+      if(strategyRet > 0) winCount++;
+    }
+
+    peak = Math.max(peak, equity);
+    const dd = (equity - peak) / peak;
+    maxDrawdown = Math.min(maxDrawdown, dd);
+
+    equityCurve.push(equity);
+    buyHoldCurve.push(buyHoldEquity);
+  }
+
+  const winRate = inPositionCount > 0 ? (winCount / inPositionCount) * 100 : 0;
+
+  return {
+    smaFast, smaSlow, equityCurve, buyHoldCurve, trades, winRate,
+    maxDrawdownPct: maxDrawdown * 100,
+    finalEquity: equity,
+    finalBuyHold: buyHoldEquity,
+    totalReturnPct: (equity/capital - 1) * 100,
+    buyHoldReturnPct: (buyHoldEquity/capital - 1) * 100,
+  };
+}
+
+function fmtUSDT(v){ return v.toLocaleString('cs-CZ', {maximumFractionDigits:2}) + ' USDT'; }
+function fmtPct(v){ return (v>=0?'+':'') + v.toFixed(2) + ' %'; }
+
+function ensureChartsArea(){
+  if(document.getElementById('priceCanvas')) return;
+  chartsArea.innerHTML = `
+    <div class="chart-card">
+      <h3>Cena & SMA signály</h3>
+      <div class="chart-wrap"><canvas id="priceCanvas"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Equity curve — strategie vs. buy & hold</h3>
+      <div class="chart-wrap"><canvas id="equityCanvas"></canvas></div>
+    </div>
+  `;
+}
+
+function renderCharts(candles, result, symbol, fast, slow, timeframe){
+  ensureChartsArea();
+
+  // U denních/víceletých dat (1d) je potřeba zobrazit i rok, jinak se popisky
+  // pro různé roky opakují (např. "1. 1." pro 2018, 2019, 2020...) a graf je nečitelný.
+  const isDaily = timeframe === '1d';
+  const dateOpts = isDaily
+    ? {year:'2-digit', month:'numeric', day:'numeric'}
+    : {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'};
+  const labels = candles.map(c => c.time.toLocaleString('cs-CZ', dateOpts));
+
+  const priceCtx = document.getElementById('priceCanvas');
+  const equityCtx = document.getElementById('equityCanvas');
+
+  if(priceChart) priceChart.destroy();
+  if(equityChart) equityChart.destroy();
+
+  const gridColor = '#262B33';
+  const tickColor = '#7A8390';
+
+  priceChart = new Chart(priceCtx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: symbol, data: candles.map(c=>c.close), borderColor:'#EAECEF', borderWidth:1, pointRadius:0, tension:0.1 },
+        { label: `SMA ${fast}`, data: result.smaFast, borderColor:'#5B8DEF', borderWidth:1.5, pointRadius:0, tension:0.1 },
+        { label: `SMA ${slow}`, data: result.smaSlow, borderColor:'#E8A33D', borderWidth:1.5, pointRadius:0, tension:0.1 },
+      ]
+    },
+    options: chartOptions(gridColor, tickColor)
+  });
+
+  equityChart = new Chart(equityCtx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Strategie', data: result.equityCurve, borderColor:'#2EBD85', borderWidth:1.5, pointRadius:0, tension:0.1 },
+        { label: 'Buy & hold', data: result.buyHoldCurve, borderColor:'#7A8390', borderWidth:1.5, borderDash:[4,3], pointRadius:0, tension:0.1 },
+      ]
+    },
+    options: chartOptions(gridColor, tickColor)
+  });
+}
+
+function chartOptions(gridColor, tickColor){
+  return {
+    responsive:true,
+    maintainAspectRatio:false,
+    interaction:{mode:'index', intersect:false},
+    plugins:{
+      legend:{labels:{color:'#EAECEF', font:{family:'IBM Plex Mono', size:11}}},
+    },
+    scales:{
+      x:{ ticks:{color:tickColor, maxTicksLimit:10, font:{size:10}}, grid:{color:gridColor} },
+      y:{ ticks:{color:tickColor, font:{size:10}}, grid:{color:gridColor} },
+    }
+  };
+}
+
+function renderMetrics(result){
+  ticker.style.display = 'grid';
+  document.getElementById('m_final').textContent = fmtUSDT(result.finalEquity);
+  const retEl = document.getElementById('m_return');
+  retEl.textContent = fmtPct(result.totalReturnPct);
+  retEl.className = 'v ' + (result.totalReturnPct >= 0 ? 'up' : 'down');
+
+  const bhEl = document.getElementById('m_bh');
+  bhEl.textContent = fmtPct(result.buyHoldReturnPct);
+  bhEl.className = 'v ' + (result.buyHoldReturnPct >= 0 ? 'up' : 'down');
+
+  document.getElementById('m_dd').textContent = result.maxDrawdownPct.toFixed(2) + ' %';
+  document.getElementById('m_dd').className = 'v down';
+
+  document.getElementById('m_trades').textContent = result.trades;
+  document.getElementById('m_win').textContent = result.winRate.toFixed(1) + ' %';
+}
+
+async function onRun(){
+  const symbol = document.getElementById('symbol').value;
+  const timeframe = document.getElementById('timeframe').value;
+  const limit = parseInt(document.getElementById('limit').value);
+  const fast = parseInt(document.getElementById('fast').value);
+  const slow = parseInt(document.getElementById('slow').value);
+  const fee = parseFloat(document.getElementById('fee').value);
+  const capital = parseFloat(document.getElementById('capital').value);
+
+  if(!Number.isFinite(fast) || !Number.isFinite(slow) || fast < 2 || slow < 3){
+    setStatus('SMA periody musí být kladná čísla (fast ≥ 2, slow ≥ 3)', 'err');
+    return;
+  }
+  if(fast >= slow){
+    setStatus('rychlý SMA musí být menší než pomalý', 'err');
+    return;
+  }
+  if(!Number.isFinite(limit) || limit < 50){
+    setStatus('počet svíček musí být alespoň 50', 'err');
+    return;
+  }
+  if(limit > 1000){
+    setStatus('Binance povoluje max. 1000 svíček na požadavek', 'err');
+    return;
+  }
+  if(!Number.isFinite(capital) || capital <= 0){
+    setStatus('kapitál musí být kladné číslo', 'err');
+    return;
+  }
+  if(!Number.isFinite(fee) || fee < 0){
+    setStatus('poplatek nemůže být záporný', 'err');
+    return;
+  }
+  if(slow >= limit){
+    setStatus('pomalý SMA musí být menší než počet stažených svíček', 'err');
+    return;
+  }
+
+  runBtn.disabled = true;
+  setStatus('stahuji data z Binance...');
+
+  try{
+    const candles = await fetchKlines(symbol, timeframe, limit);
+    setStatus('počítám backtest...');
+    const result = runBacktest(candles, fast, slow, fee, capital);
+    renderCharts(candles, result, symbol, fast, slow, timeframe);
+    renderMetrics(result);
+    setStatus('hotovo', 'ok');
+  }catch(err){
+    setStatus('chyba: ' + err.message, 'err');
+  }finally{
+    runBtn.disabled = false;
+  }
+}
+
+runBtn.addEventListener('click', onRun);
+</script>
+
+</body>
+</html>
